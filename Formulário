@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Formulário de Solicitação de RMA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+            color: #fff;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div class="bg-orange-800 text-white p-8 rounded-xl shadow-lg w-full max-w-2xl border-2 border-orange-500">
+        <h1 class="text-3xl font-bold mb-6 text-center">Formulário de Solicitação de RMA</h1>
+        <form id="rmaForm" class="space-y-6">
+            <div>
+                <label for="notaFiscal" class="block text-sm font-medium mb-1">Número da Nota Fiscal</label>
+                <input type="text" id="notaFiscal" name="notaFiscal" required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500">
+            </div>
+
+            <div>
+                <label for="nomeResponsavel" class="block text-sm font-medium mb-1">Nome e Contato do Responsável</label>
+                <input type="text" id="nomeResponsavel" name="nomeResponsavel" placeholder="Ex: João da Silva (joao@exemplo.com)" required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500">
+            </div>
+
+            <div>
+                <label for="enderecoCompleto" class="block text-sm font-medium mb-1">Endereço Completo</label>
+                <textarea id="enderecoCompleto" name="enderecoCompleto" rows="3" required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label for="cep" class="block text-sm font-medium mb-1">CEP</label>
+                    <input type="text" id="cep" name="cep" placeholder="00000-000" required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500">
+                </div>
+                <div>
+                    <label for="telefone" class="block text-sm font-medium mb-1">Telefone Válido para Contato</label>
+                    <input type="tel" id="telefone" name="telefone" placeholder="(99) 99999-9999" required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500">
+                </div>
+            </div>
+
+            <div>
+                <label for="numeroSerie" class="block text-sm font-medium mb-1">Número de Série do Equipamento</label>
+                <textarea id="numeroSerie" name="numeroSerie" rows="3" required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500"></textarea>
+            </div>
+
+            <div>
+                <label for="descricaoDefeito" class="block text-sm font-medium mb-1">Descrição do Defeito</label>
+                <textarea id="descricaoDefeito" name="descricaoDefeito" rows="4" placeholder="Descreva o problema com o máximo de detalhes possível." required class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500"></textarea>
+            </div>
+            
+            <div class="flex space-x-2">
+                <button type="button" id="analyzeButton" class="flex-1 bg-orange-500 text-white font-bold py-2 px-4 rounded-md hover:bg-orange-600 transition-colors duration-200">
+                    ✨ Analisar Defeito
+                </button>
+                <button type="button" id="summarizeButton" class="flex-1 bg-orange-500 text-white font-bold py-2 px-4 rounded-md hover:bg-orange-600 transition-colors duration-200">
+                    ✨ Gerar Resumo
+                </button>
+            </div>
+            
+            <div id="statusMessage" class="mt-4 text-center"></div>
+
+            <div id="analysisOutput" class="mt-6 p-4 rounded-md border border-orange-500 bg-orange-900 hidden">
+                <h2 class="text-xl font-bold mb-2">Análise do Gemini:</h2>
+                <div id="analysisText" class="whitespace-pre-wrap"></div>
+            </div>
+            
+            <div>
+                <label for="midiaDefeito" class="block text-sm font-medium mb-1">Link para Foto e/ou Vídeo do Defeito (opcional)</label>
+                <input type="url" id="midiaDefeito" name="midiaDefeito" placeholder="Ex: https://drive.google.com/..." class="w-full p-2 bg-black text-white rounded-md border border-orange-500 focus:outline-none focus:ring focus:ring-orange-500">
+            </div>
+            
+            <div class="mt-8">
+                <button type="submit" id="saveButton" class="w-full bg-orange-500 text-white font-bold py-3 px-4 rounded-md hover:bg-orange-600 transition-colors duration-200">
+                    Salvar Formulário
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase-specific setup variables
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        // Initialize Firebase
+        let db, auth;
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            // Sign in with the provided custom token or anonymously
+            if (initialAuthToken) {
+                signInWithCustomToken(auth, initialAuthToken)
+                    .catch(e => console.error("Firebase auth error:", e));
+            } else {
+                signInAnonymously(auth)
+                    .catch(e => console.error("Firebase anonymous auth error:", e));
+            }
+        } catch (e) {
+            console.error("Firebase initialization failed:", e);
+        }
+
+        // Gemini API URL
+        const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=";
+
+        // --- DOM Elements ---
+        const rmaForm = document.getElementById('rmaForm');
+        const analyzeButton = document.getElementById('analyzeButton');
+        const summarizeButton = document.getElementById('summarizeButton');
+        const saveButton = document.getElementById('saveButton');
+        const analysisOutput = document.getElementById('analysisOutput');
+        const analysisText = document.getElementById('analysisText');
+        const statusMessage = document.getElementById('statusMessage');
+
+        // --- Event Listeners ---
+        analyzeButton.addEventListener('click', handleAnalyzeDefect);
+        summarizeButton.addEventListener('click', handleSummarizeForm);
+        rmaForm.addEventListener('submit', handleSaveForm);
+
+        // --- Function to fetch all form data ---
+        const getFormData = () => {
+            const formData = new FormData(rmaForm);
+            const data = {};
+            for (let [key, value] of formData.entries()) {
+                data[key] = value;
+            }
+            return data;
+        };
+
+        // --- Handle defect analysis using Gemini API ---
+        async function handleAnalyzeDefect() {
+            const defectDescription = document.getElementById('descricaoDefeito').value;
+
+            if (defectDescription.trim() === '') {
+                statusMessage.textContent = "Por favor, preencha a descrição do defeito para analisar.";
+                statusMessage.classList.add('text-red-400');
+                analysisOutput.classList.add('hidden');
+                return;
+            }
+
+            statusMessage.textContent = 'Analisando o defeito...';
+            statusMessage.classList.remove('text-red-400');
+            statusMessage.classList.add('text-orange-400');
+            analysisOutput.classList.add('hidden');
+            analyzeButton.disabled = true;
+            analyzeButton.innerHTML = '<div class="spinner"></div>';
+            
+            try {
+                const prompt = `Analise a seguinte descrição de um defeito técnico de um equipamento. Forneça um diagnóstico preliminar e três possíveis passos de resolução em formato de lista numerada.
+
+                Descrição: "${defectDescription}"`;
+                
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    tools: [{ "google_search": {} }]
+                };
+
+                const response = await fetch(GEMINI_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API response was not ok: ${response.statusText}`);
+                }
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (text) {
+                    analysisText.textContent = text;
+                    analysisOutput.classList.remove('hidden');
+                    statusMessage.textContent = 'Análise concluída!';
+                    statusMessage.classList.remove('text-orange-400');
+                    statusMessage.classList.add('text-green-400');
+                } else {
+                    statusMessage.textContent = 'Não foi possível gerar a análise. Tente novamente.';
+                    statusMessage.classList.remove('text-orange-400');
+                    statusMessage.classList.add('text-red-400');
+                }
+
+            } catch (error) {
+                console.error("Erro na chamada da API do Gemini:", error);
+                statusMessage.textContent = 'Erro ao conectar com a API. Verifique a conexão.';
+                statusMessage.classList.remove('text-orange-400');
+                statusMessage.classList.add('text-red-400');
+            } finally {
+                analyzeButton.disabled = false;
+                analyzeButton.innerHTML = '✨ Analisar Defeito';
+            }
+        }
+        
+        // --- Handle form summarization using Gemini API ---
+        async function handleSummarizeForm() {
+            const formData = getFormData();
+
+            if (Object.values(formData).some(val => val.trim() === '')) {
+                statusMessage.textContent = "Preencha todos os campos do formulário para gerar o resumo.";
+                statusMessage.classList.add('text-red-400');
+                return;
+            }
+
+            statusMessage.textContent = 'Gerando resumo...';
+            statusMessage.classList.remove('text-red-400');
+            statusMessage.classList.add('text-orange-400');
+            summarizeButton.disabled = true;
+            summarizeButton.innerHTML = '<div class="spinner"></div>';
+
+            try {
+                const prompt = `Gere um resumo estruturado de uma solicitação de RMA baseada nos seguintes dados do formulário. Inclua apenas as informações essenciais. A resposta deve ser um objeto JSON.
+
+                Dados: ${JSON.stringify(formData)}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                "resumo": { "type": "STRING" },
+                                "informacoes_principais": { 
+                                    "type": "OBJECT",
+                                    "properties": {
+                                        "numero_nota_fiscal": { "type": "STRING" },
+                                        "responsavel": { "type": "STRING" },
+                                        "telefone": { "type": "STRING" },
+                                        "numero_de_serie": { "type": "STRING" },
+                                        "descricao_defeito": { "type": "STRING" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+
+                const response = await fetch(GEMINI_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`API response was not ok: ${response.statusText}`);
+                }
+                const result = await response.json();
+                const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (jsonText) {
+                    const parsedJson = JSON.parse(jsonText);
+                    const formattedSummary = JSON.stringify(parsedJson, null, 2);
+                    analysisText.textContent = formattedSummary;
+                    analysisOutput.classList.remove('hidden');
+                    statusMessage.textContent = 'Resumo gerado!';
+                    statusMessage.classList.remove('text-orange-400');
+                    statusMessage.classList.add('text-green-400');
+                } else {
+                    statusMessage.textContent = 'Não foi possível gerar o resumo. Tente novamente.';
+                    statusMessage.classList.remove('text-orange-400');
+                    statusMessage.classList.add('text-red-400');
+                }
+
+            } catch (error) {
+                console.error("Erro na chamada da API do Gemini:", error);
+                statusMessage.textContent = 'Erro ao conectar com a API. Verifique a conexão.';
+                statusMessage.classList.remove('text-orange-400');
+                statusMessage.classList.add('text-red-400');
+            } finally {
+                summarizeButton.disabled = false;
+                summarizeButton.innerHTML = '✨ Gerar Resumo';
+            }
+        }
+
+
+        // --- Handle form save to Firestore ---
+        async function handleSaveForm(event) {
+            event.preventDefault();
+            const formData = getFormData();
+
+            if (Object.values(formData).some(val => val.trim() === '')) {
+                statusMessage.textContent = "Por favor, preencha todos os campos obrigatórios.";
+                statusMessage.classList.add('text-red-400');
+                return;
+            }
+            
+            saveButton.disabled = true;
+            saveButton.innerHTML = '<div class="spinner"></div>';
+
+            try {
+                if (!db || !auth.currentUser) {
+                    throw new Error("Firebase não está inicializado ou o usuário não está autenticado.");
+                }
+
+                const userId = auth.currentUser.uid;
+                const rmaCollection = collection(db, `artifacts/${appId}/users/${userId}/rma_forms`);
+
+                await addDoc(rmaCollection, {
+                    ...formData,
+                    timestamp: serverTimestamp()
+                });
+
+                statusMessage.textContent = 'Formulário salvo com sucesso!';
+                statusMessage.classList.remove('text-orange-400', 'text-red-400');
+                statusMessage.classList.add('text-green-400');
+                rmaForm.reset();
+                analysisOutput.classList.add('hidden');
+            } catch (error) {
+                console.error("Erro ao salvar o formulário:", error);
+                statusMessage.textContent = 'Erro ao salvar o formulário. Verifique o console para detalhes.';
+                statusMessage.classList.remove('text-orange-400', 'text-green-400');
+                statusMessage.classList.add('text-red-400');
+            } finally {
+                saveButton.disabled = false;
+                saveButton.innerHTML = 'Salvar Formulário';
+            }
+        }
+    </script>
+</body>
+</html>
